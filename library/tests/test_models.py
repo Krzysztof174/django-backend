@@ -1,35 +1,14 @@
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
 from django.utils import timezone
 
-from library.models import LOAN_PERIOD_DAYS, Author, Book, Copy, Genre, Loan
-
-User = get_user_model()
-
-
-class LibraryModelTestCase(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.author = Author.objects.create(
-            first_name="Stanislaw", last_name="Lem", birth_year=1921
-        )
-        cls.genre = Genre.objects.create(name="Science fiction")
-        cls.book = Book.objects.create(
-            title="Solaris",
-            isbn="9780156027601",
-            published_year=1961,
-            author=cls.author,
-        )
-        cls.book.genres.add(cls.genre)
-        cls.copy = Copy.objects.create(book=cls.book, inventory_code="SOL-1")
-        cls.member = User.objects.create_user(username="anna", password="pw")
+from library.models import LOAN_PERIOD_DAYS, Loan
+from library.tests.helpers import LibraryTestCase
 
 
-class StrRepresentationTests(LibraryModelTestCase):
+class StrRepresentationTests(LibraryTestCase):
     def test_str_methods(self):
         loan = Loan.objects.create(copy=self.copy, borrower=self.member)
 
@@ -40,7 +19,7 @@ class StrRepresentationTests(LibraryModelTestCase):
         self.assertEqual(str(loan), "SOL-1 → anna")
 
 
-class BookValidationTests(LibraryModelTestCase):
+class BookValidationTests(LibraryTestCase):
     def test_isbn_must_have_thirteen_digits(self):
         self.book.isbn = "12345"
 
@@ -54,7 +33,7 @@ class BookValidationTests(LibraryModelTestCase):
             self.book.full_clean()
 
 
-class LoanTests(LibraryModelTestCase):
+class LoanTests(LibraryTestCase):
     def test_default_due_date_is_loan_period_ahead(self):
         loan = Loan.objects.create(copy=self.copy, borrower=self.member)
 

@@ -12,6 +12,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 LOAN_PERIOD_DAYS = 14
+MAX_LOAN_DAYS = 30
 FIRST_PRINTED_BOOK_YEAR = 1450
 
 isbn_validator = RegexValidator(
@@ -126,6 +127,14 @@ class Copy(models.Model):
         return f"{self.inventory_code} – {self.book.title}"
 
 
+class LoanQuerySet(models.QuerySet):
+    def active(self) -> "LoanQuerySet":
+        return self.filter(returned_at__isnull=True)
+
+    def overdue(self) -> "LoanQuerySet":
+        return self.active().filter(due_date__lt=timezone.localdate())
+
+
 class Loan(models.Model):
     copy = models.ForeignKey(
         Copy,
@@ -140,6 +149,8 @@ class Loan(models.Model):
     borrowed_at = models.DateTimeField(auto_now_add=True)
     due_date = models.DateField(default=default_due_date)
     returned_at = models.DateTimeField(null=True, blank=True)
+
+    objects = LoanQuerySet.as_manager()
 
     class Meta:
         ordering = ["-borrowed_at"]
