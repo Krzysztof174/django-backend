@@ -3,12 +3,11 @@ from datetime import date, timedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import (
-    MaxValueValidator,
     MinValueValidator,
     RegexValidator,
 )
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 from django.utils import timezone
 
 LOAN_PERIOD_DAYS = 14
@@ -25,6 +24,14 @@ def current_year() -> int:
     return timezone.localdate().year
 
 
+def validate_not_future_year(year: int) -> None:
+    if year > current_year():
+        raise ValidationError(
+            "Year cannot be later than %(limit)s.",
+            params={"limit": current_year()},
+        )
+
+
 def default_due_date() -> date:
     return timezone.localdate() + timedelta(days=LOAN_PERIOD_DAYS)
 
@@ -35,7 +42,7 @@ class Author(models.Model):
     birth_year = models.PositiveSmallIntegerField(
         null=True,
         blank=True,
-        validators=[MinValueValidator(1), MaxValueValidator(current_year)],
+        validators=[MinValueValidator(1), validate_not_future_year],
     )
 
     class Meta:
@@ -59,6 +66,17 @@ class Genre(models.Model):
         return self.name
 
 
+class BookQuerySet(models.QuerySet):
+    def with_available_copies(self) -> "BookQuerySet":
+        return self.annotate(
+            available_copies_count=Count(
+                "copies",
+                filter=Q(copies__status=Copy.Status.AVAILABLE),
+                distinct=True,
+            )
+        )
+
+
 class Book(models.Model):
     title = models.CharField(max_length=200)
     isbn = models.CharField(
@@ -70,7 +88,7 @@ class Book(models.Model):
     published_year = models.PositiveSmallIntegerField(
         validators=[
             MinValueValidator(FIRST_PRINTED_BOOK_YEAR),
-            MaxValueValidator(current_year),
+            validate_not_future_year,
         ],
     )
     author = models.ForeignKey(
@@ -79,6 +97,8 @@ class Book(models.Model):
         related_name="books",
     )
     genres = models.ManyToManyField(Genre, related_name="books", blank=True)
+
+    objects = BookQuerySet.as_manager()
 
     class Meta:
         ordering = ["title"]
@@ -130,6 +150,9 @@ class Copy(models.Model):
 class LoanQuerySet(models.QuerySet):
     def active(self) -> "LoanQuerySet":
         return self.filter(returned_at__isnull=True)
+
+    def returned(self) -> "LoanQuerySet":
+        return self.filter(returned_at__isnull=False)
 
     def overdue(self) -> "LoanQuerySet":
         return self.active().filter(due_date__lt=timezone.localdate())

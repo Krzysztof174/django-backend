@@ -16,6 +16,7 @@ from library.tests.helpers import (
     create_loan,
     create_member,
     create_overdue_loan,
+    mark_returned,
     request_context,
 )
 
@@ -159,7 +160,7 @@ class LoanSerializerCreateTests(LibraryTestCase):
         serializer = self.borrow()
 
         self.assertTrue(serializer.is_valid(), serializer.errors)
-        loan = serializer.save()
+        loan = serializer.save(borrower=self.member)
         self.copy.refresh_from_db()
         self.assertEqual(loan.borrower, self.member)
         self.assertEqual(self.copy.status, Copy.Status.BORROWED)
@@ -171,7 +172,7 @@ class LoanSerializerCreateTests(LibraryTestCase):
     def test_representation_shows_borrower_username(self):
         serializer = self.borrow()
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        serializer.save(borrower=self.member)
 
         self.assertEqual(serializer.data["borrower"], "anna")
         self.assertFalse(serializer.data["is_overdue"])
@@ -259,8 +260,7 @@ class LoanSerializerUpdateTests(LibraryTestCase):
         self.assertIn("copy", serializer.errors)
 
     def test_returned_loan_cannot_be_modified(self):
-        self.loan.returned_at = timezone.now()
-        self.loan.save()
+        mark_returned(self.loan)
 
         serializer = self.update(due_date=timezone.localdate())
 

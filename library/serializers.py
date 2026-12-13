@@ -1,7 +1,6 @@
 from datetime import date, timedelta
 
 from django.contrib.auth.models import AbstractBaseUser
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Min
 from django.utils import timezone
 from rest_framework import serializers
@@ -68,7 +67,7 @@ class GenreSerializer(serializers.ModelSerializer):
         )
 
 
-class BookSerializer(InstanceFallbackMixin, serializers.ModelSerializer):
+class BookListSerializer(serializers.ModelSerializer):
     author_name = serializers.StringRelatedField(
         source="author", read_only=True
     )
@@ -79,16 +78,35 @@ class BookSerializer(InstanceFallbackMixin, serializers.ModelSerializer):
         fields = [
             "id",
             "title",
-            "isbn",
-            "published_year",
-            "author",
             "author_name",
-            "genres",
+            "published_year",
             "available_copies",
         ]
 
     def get_available_copies(self, book: Book) -> int:
+        annotated_count = getattr(book, "available_copies_count", None)
+        if annotated_count is not None:
+            return annotated_count
         return book.copies.filter(status=Copy.Status.AVAILABLE).count()
+
+
+class BookSerializer(InstanceFallbackMixin, BookListSerializer):
+    author_detail = AuthorSerializer(source="author", read_only=True)
+    genre_details = GenreSerializer(source="genres", many=True, read_only=True)
+
+    class Meta(BookListSerializer.Meta):
+        fields = [
+            "id",
+            "title",
+            "isbn",
+            "published_year",
+            "author",
+            "author_name",
+            "author_detail",
+            "genres",
+            "genre_details",
+            "available_copies",
+        ]
 
     def validate_isbn(self, isbn: str) -> str:
         if isbn13_check_digit(isbn[:12]) != int(isbn[12]):
@@ -112,7 +130,7 @@ class BookSerializer(InstanceFallbackMixin, serializers.ModelSerializer):
 
 
 class CopySerializer(serializers.ModelSerializer):
-    book_title = serializers.CharField(source="book.title", read_only=True)
+    book_title = serializers.ReadOnlyField(source="book.title")
 
     class Meta:
         model = Copy
@@ -208,13 +226,39 @@ class LoanSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data: dict) -> Loan:
-        try:
-            return borrow_copy(
-                copy=validated_data["copy"],
-                borrower=self.borrower_user,
-                due_date=validated_data.get("due_date", default_due_date()),
-            )
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(
-                serializers.as_serializer_error(exc)
-            ) from exc
+        return borrow_copy(
+            copy=validated_data["copy"],
+            borrower=validated_data["borrower"],
+            due_date=validated_data.get("due_date", default_due_date()),
+        )
+
+
+class BorrowSerializer(serializers.Serializer):
+    due_date = serializers.DateField(required=False)
+
+
+class LoanSummarySerializer(serializers.Serializer):
+    max_loans = serializers.IntegerField()
+    active_count = serializers.IntegerField()
+    overdue_count = serializers.IntegerField()
+    returned_count = serializers.IntegerField()
+    remaining = serializers.IntegerField()
+    can_borrow = serializers.BooleanField()
+    active_loans = LoanSerializer(many=True)
+
+
+class TopBorrowedBookSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    loan_count = serializers.IntegerField()
+
+
+class LibraryStatsSerializer(serializers.Serializer):
+    authors = serializers.IntegerField()
+    books = serializers.IntegerField()
+    copies_by_status = serializers.DictField(child=serializers.IntegerField())
+    active_loans = serializers.IntegerField()
+    overdue_loans = serializers.IntegerField()
+    average_loan_days = serializers.FloatField(allow_null=True)
+    total_loan_capacity = serializers.IntegerField()
+    top_borrowed = TopBorrowedBookSerializer(many=True)

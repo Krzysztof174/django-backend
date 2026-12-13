@@ -8,6 +8,7 @@ from library.tests.helpers import (
     create_copy,
     create_loan,
     create_overdue_loan,
+    mark_returned,
 )
 
 
@@ -18,8 +19,7 @@ class LoanQuerySetTests(LibraryTestCase):
             create_copy(self.book, "SOL-2"), self.member
         )
         returned = create_loan(create_copy(self.book, "SOL-3"), self.member)
-        returned.returned_at = timezone.now()
-        returned.save()
+        mark_returned(returned)
 
         self.assertCountEqual(Loan.objects.active(), [active, overdue])
         self.assertCountEqual(Loan.objects.overdue(), [overdue])

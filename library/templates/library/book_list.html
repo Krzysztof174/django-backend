@@ -1,0 +1,37 @@
+{% extends "library/base.html" %}
+
+{% block title %}Catalog · BookaBook{% endblock %}
+
+{% block content %}
+  <h1>Catalog</h1>
+  <ul class="book-list">
+    {% for book in books %}
+      <li class="book-card">
+        <h2>{{ book.title }}</h2>
+        <p class="meta">{{ book.author }} · {{ book.published_year }}</p>
+        <p class="genres">
+          {% for genre in book.genres.all %}
+            <span class="tag">{{ genre.name }}</span>
+          {% endfor %}
+        </p>
+        <p class="availability{% if not book.available_copies_count %} none{% endif %}">
+          {{ book.available_copies_count }} available cop{{ book.available_copies_count|pluralize:"y,ies" }}
+        </p>
+      </li>
+    {% empty %}
+      <li class="empty">The catalog is empty.</li>
+    {% endfor %}
+  </ul>
+
+  {% if is_paginated %}
+    <nav class="pagination">
+      {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}">Previous</a>
+      {% endif %}
+      <span>Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
+      {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}">Next</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+{% endblock %}

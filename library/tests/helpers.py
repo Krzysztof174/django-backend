@@ -1,11 +1,12 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.contrib.auth.models import Group
 from django.utils import timezone
 from rest_framework.request import Request
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIRequestFactory, APITestCase
 
+from accounts.roles import LIBRARIANS
 from library.models import Author, Book, Copy, Genre, Loan
 
 User = get_user_model()
@@ -13,6 +14,12 @@ User = get_user_model()
 
 def create_member(username: str = "anna") -> User:
     return User.objects.create_user(username=username, password="pw")
+
+
+def create_librarian(username: str = "librarian") -> User:
+    librarian = create_member(username)
+    librarian.groups.add(Group.objects.get(name=LIBRARIANS))
+    return librarian
 
 
 def create_copy(book: Book, inventory_code: str, **fields) -> Copy:
@@ -32,13 +39,20 @@ def create_overdue_loan(copy: Copy, borrower: User) -> Loan:
     return create_loan(copy, borrower, due_date=yesterday)
 
 
+def mark_returned(loan: Loan) -> Loan:
+    loan.returned_at = timezone.now()
+    loan.save(update_fields=["returned_at"])
+    Copy.objects.filter(pk=loan.copy_id).update(status=Copy.Status.AVAILABLE)
+    return loan
+
+
 def request_context(user: User) -> dict[str, Request]:
     request = APIRequestFactory().post("/")
     request.user = user
     return {"request": request}
 
 
-class LibraryTestCase(TestCase):
+class LibraryTestCase(APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.author = Author.objects.create(
@@ -54,3 +68,8 @@ class LibraryTestCase(TestCase):
         cls.book.genres.add(cls.genre)
         cls.copy = create_copy(cls.book, "SOL-1")
         cls.member = create_member()
+        cls.other_member = create_member("carol")
+        cls.librarian = create_librarian()
+
+    def login(self, user: User) -> None:
+        self.client.force_authenticate(user)

@@ -1,0 +1,21 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}BookaBook{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'library/css/style.css' %}">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="{% url 'book-list-page' %}">BookaBook</a>
+    <nav>
+      <a href="{% url 'book-list-page' %}">Catalog</a>
+      <a href="{% url 'swagger-ui' %}">API docs</a>
+    </nav>
+  </header>
+  <main class="content">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

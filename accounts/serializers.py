@@ -48,6 +48,11 @@ class ProfileSerializer(serializers.ModelSerializer):
         return max_loans
 
 
+class MemberProfileSerializer(ProfileSerializer):
+    class Meta(ProfileSerializer.Meta):
+        read_only_fields = ["max_loans"]
+
+
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(
         write_only=True,
